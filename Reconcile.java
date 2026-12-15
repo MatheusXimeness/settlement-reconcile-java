@@ -1,10 +1,13 @@
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -20,8 +23,9 @@ public class Reconcile {
     /** Cents the bank settled for each payment: {payment_id: cents}. Adds up the CREDIT lines. */
     static Map<String, Long> settledCents(List<Map<String, String>> bank) {
         Map<String, Long> settled = new HashMap<>();
+        Set<String> seen = new HashSet<>();
         for (Map<String, String> row : bank) {
-            if (row.get("type").equals("CREDIT")) {
+            if (row.get("type").equals("CREDIT") && seen.add(row.get("trace_id"))) {
                 String pid = row.get("payment_id");
                 settled.merge(pid, Long.parseLong(row.get("amount_cents")), Long::sum);
             }
@@ -33,11 +37,17 @@ public class Reconcile {
     static Map<String, String> reconcile(List<Map<String, String>> ledger, List<Map<String, String>> bank) {
         Map<String, Long> settled = settledCents(bank);
         Map<String, String> results = new TreeMap<>();
+        Set<String> returned = new HashSet<>();
+        for (Map<String, String> row : bank) {
+            if (row.get("type").equals("RETURN")) returned.add(row.get("payment_id"));
+        }
         for (Map<String, String> row : ledger) {
             String pid = row.get("payment_id");
-            if (!settled.containsKey(pid)) {
+            if (returned.contains(pid)) {
+                results.put(pid, "returned");
+            } else if (!settled.containsKey(pid)) {
                 results.put(pid, "missing_at_bank");
-            } else if (Double.parseDouble(row.get("amount")) == settled.get(pid)) {
+            } else if (new BigDecimal(row.get("amount")).movePointRight(2).longValueExact() == settled.get(pid)) {
                 results.put(pid, "matched");
             } else {
                 results.put(pid, "amount_mismatch");
