@@ -23,8 +23,9 @@ public class Reconcile {
     /** Cents the bank settled for each payment: {payment_id: cents}. Adds up the CREDIT lines. */
     static Map<String, Long> settledCents(List<Map<String, String>> bank) {
         Map<String, Long> settled = new HashMap<>();
+        Set<String> seen = new HashSet<>();
         for (Map<String, String> row : bank) {
-            if (row.get("type").equals("CREDIT")) {
+            if (row.get("type").equals("CREDIT") && seen.add(row.get("trace_id"))) {
                 String pid = row.get("payment_id");
                 settled.merge(pid, Long.parseLong(row.get("amount_cents")), Long::sum);
             }
