@@ -4,8 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -34,9 +36,15 @@ public class Reconcile {
     static Map<String, String> reconcile(List<Map<String, String>> ledger, List<Map<String, String>> bank) {
         Map<String, Long> settled = settledCents(bank);
         Map<String, String> results = new TreeMap<>();
+        Set<String> returned = new HashSet<>();
+        for (Map<String, String> row : bank) {
+            if (row.get("type").equals("RETURN")) returned.add(row.get("payment_id"));
+        }
         for (Map<String, String> row : ledger) {
             String pid = row.get("payment_id");
-            if (!settled.containsKey(pid)) {
+            if (returned.contains(pid)) {
+                results.put(pid, "returned");
+            } else if (!settled.containsKey(pid)) {
                 results.put(pid, "missing_at_bank");
             } else if (new BigDecimal(row.get("amount")).movePointRight(2).longValueExact() == settled.get(pid)) {
                 results.put(pid, "matched");
